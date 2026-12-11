@@ -177,6 +177,48 @@ async function main() {
       throw new Error(`Broken images on homepage: ${mobileCheck.brokenImages.join(", ")}`);
     }
 
+    // Mobile 360px & 375px per-card clipping check on /products (including 6,099,000₮ iPhone cards)
+    for (const mw of [360, 375]) {
+      await cdp.send("Emulation.setDeviceMetricsOverride", {
+        width: mw,
+        height: 812,
+        deviceScaleFactor: 2,
+        mobile: true,
+      });
+      await cdp.send("Page.navigate", { url: `${BASE_URL}/products` });
+      await waitForCondition(
+        cdp,
+        "Boolean(document.readyState === 'complete' && document.querySelectorAll('.ln-product-card').length > 0)",
+        `mobile ${mw}px catalog load`
+      );
+      const clipAudit = await cdp.eval(`(() => {
+        const clipped = [];
+        document.querySelectorAll('.ln-product-card').forEach((card) => {
+          const cr = card.getBoundingClientRect();
+          if (cr.width === 0) return;
+          card.querySelectorAll('button, .ln-card-price, a').forEach((el) => {
+            const er = el.getBoundingClientRect();
+            if (er.width > 0 && (er.right > cr.right + 1 || er.left < cr.left - 1)) {
+              clipped.push({
+                text: (el.textContent || '').trim().slice(0, 30),
+                elRight: Math.round(er.right),
+                cardRight: Math.round(cr.right),
+              });
+            }
+          });
+        });
+        return {
+          overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+          clippedCount: clipped.length,
+          sample: clipped.slice(0, 3),
+        };
+      })()`);
+      if (clipAudit.overflow > 2 || clipAudit.clippedCount > 0) {
+        throw new Error(`Mobile ${mw}px /products clipping/overflow failure: ${JSON.stringify(clipAudit)}`);
+      }
+    }
+    console.log("✓ Mobile 360px & 375px /products card-clipping check PASSED (0 clipped buttons, 0px overflow).");
+
     // Desktop 1240px Header spacing + Menu-to-Menu Switching check
     await cdp.send("Emulation.setDeviceMetricsOverride", {
       width: 1240,

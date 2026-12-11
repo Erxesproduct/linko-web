@@ -177,23 +177,20 @@ export function ProductCard({ product, surface = "light" }: ProductCardProps) {
         )}
 
         <div
+          className="ln-card-footer"
           style={{
             marginTop: "auto",
             paddingTop: 12,
             borderTop: isDark ? "1px solid var(--border-dark)" : "1px solid var(--border-light)",
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "flex-end",
-            gap: 8,
           }}
         >
-          <div style={{ fontVariantNumeric: "tabular-nums" }}>
+          <div style={{ fontVariantNumeric: "tabular-nums", minWidth: 0 }}>
             <div
+              className="ln-card-price"
               style={{
-                fontSize: 16.5,
                 fontWeight: 800,
                 color: isDark ? "#ffffff" : "var(--ink-dark)",
-                lineHeight: 1.1,
+                lineHeight: 1.15,
               }}
             >
               {formatMnt(product.price)}
@@ -214,24 +211,17 @@ export function ProductCard({ product, surface = "light" }: ProductCardProps) {
 
           <button
             type="button"
+            className="ln-card-add-btn"
             onClick={handleQuickAdd}
             disabled={!product.inStock}
             aria-label="Сагсанд нэмэх"
             style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 6,
-              padding: "8px 13px",
-              borderRadius: 999,
-              border: "none",
               background: product.inStock
                 ? isDark
                   ? "var(--electric-blue)"
                   : "var(--graphite)"
                 : "rgba(123,130,142,0.25)",
               color: "#ffffff",
-              fontSize: 12,
-              fontWeight: 700,
               cursor: product.inStock ? "pointer" : "not-allowed",
             }}
           >

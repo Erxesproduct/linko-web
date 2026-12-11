@@ -676,6 +676,33 @@ img {
   flex-direction: column;
   flex: 1;
   gap: 8px;
+  min-width: 0;
+}
+
+.ln-card-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ln-card-price {
+  font-size: 16.5px;
+}
+
+.ln-card-add-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 13px;
+  border-radius: 999px;
+  border: none;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .ln-pill {
@@ -880,7 +907,31 @@ img {
   }
   .ln-card,
   .ln-card-dark {
-    padding: 18px;
+    padding: 16px;
+  }
+  .ln-grid-4,
+  .ln-grid-3 {
+    gap: 10px;
+  }
+  .ln-product-media {
+    padding: 10px;
+  }
+  .ln-card-body {
+    padding: 11px 11px 13px;
+    gap: 6px;
+  }
+  .ln-card-footer {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+  .ln-card-price {
+    font-size: 15px;
+  }
+  .ln-card-add-btn {
+    width: 100%;
+    padding: 8px 10px;
+    font-size: 12px;
   }
 }
 
