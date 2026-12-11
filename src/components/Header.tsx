@@ -1,6 +1,6 @@
 "use client";
 
-import React, { Suspense, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import {
@@ -66,10 +66,14 @@ function isNavActive(
 
 function DesktopNavLinks({
   megaOpen,
-  setMegaOpen,
+  onTriggerEnter,
+  onTriggerToggle,
+  onCloseImmediate,
 }: {
   megaOpen: boolean;
-  setMegaOpen: React.Dispatch<React.SetStateAction<boolean>>;
+  onTriggerEnter: () => void;
+  onTriggerToggle: () => void;
+  onCloseImmediate: () => void;
 }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -80,16 +84,14 @@ function DesktopNavLinks({
         const active = isNavActive(item, pathname, searchParams);
         if (item.hasMega) {
           return (
-            <div
-              key={item.label}
-              className="ln-nav-item"
-              onMouseEnter={() => setMegaOpen(true)}
-            >
+            <div key={item.label} className="ln-nav-item" onMouseEnter={onTriggerEnter}>
               <button
                 type="button"
+                aria-expanded={megaOpen}
+                aria-haspopup="menu"
                 className="ln-nav-link"
                 data-active={megaOpen || active ? "true" : "false"}
-                onClick={() => setMegaOpen((prev) => !prev)}
+                onClick={onTriggerToggle}
                 style={{ border: "none", background: "transparent", cursor: "pointer" }}
               >
                 <span>{item.label}</span>
@@ -110,8 +112,7 @@ function DesktopNavLinks({
             href={item.href}
             className={`ln-nav-link ${item.isSale ? "ln-nav-link-sale" : ""}`}
             data-active={active ? "true" : "false"}
-            onMouseEnter={() => setMegaOpen(false)}
-            onClick={() => setMegaOpen(false)}
+            onClick={onCloseImmediate}
           >
             {item.label}
           </Link>
@@ -124,14 +125,77 @@ function DesktopNavLinks({
 export function Header() {
   const { cartCount, wishlist, orders, openCart, openSearch } = useStore();
   const [megaOpen, setMegaOpen] = useState(false);
+  const [megaPinned, setMegaPinned] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const shellRef = useRef<HTMLDivElement>(null);
+  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const clearCloseTimer = useCallback(() => {
+    if (closeTimerRef.current) {
+      clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+  }, []);
+
+  const openMegaHover = useCallback(() => {
+    clearCloseTimer();
+    setMegaOpen(true);
+  }, [clearCloseTimer]);
+
+  const scheduleCloseHover = useCallback(() => {
+    if (megaPinned) return;
+    clearCloseTimer();
+    closeTimerRef.current = setTimeout(() => {
+      setMegaOpen(false);
+    }, 280);
+  }, [clearCloseTimer, megaPinned]);
+
+  const closeImmediate = useCallback(() => {
+    clearCloseTimer();
+    setMegaOpen(false);
+    setMegaPinned(false);
+  }, [clearCloseTimer]);
+
+  const toggleMegaClick = useCallback(() => {
+    clearCloseTimer();
+    setMegaOpen((prev) => {
+      if (prev && megaPinned) {
+        setMegaPinned(false);
+        return false;
+      }
+      setMegaPinned(true);
+      return true;
+    });
+  }, [clearCloseTimer, megaPinned]);
+
+  useEffect(() => {
+    if (!megaOpen) return;
+    function handleOutside(e: MouseEvent) {
+      if (shellRef.current && !shellRef.current.contains(e.target as Node)) {
+        closeImmediate();
+      }
+    }
+    function handleEsc(e: KeyboardEvent) {
+      if (e.key === "Escape") closeImmediate();
+    }
+    document.addEventListener("mousedown", handleOutside);
+    document.addEventListener("keydown", handleEsc);
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      document.removeEventListener("keydown", handleEsc);
+    };
+  }, [megaOpen, closeImmediate]);
+
+  useEffect(() => () => clearCloseTimer(), [clearCloseTimer]);
 
   return (
     <>
       <header className="ln-header-wrap">
         <div
+          ref={shellRef}
           className="ln-header-shell"
-          onMouseLeave={() => setMegaOpen(false)}
+          onMouseEnter={clearCloseTimer}
+          onMouseLeave={scheduleCloseHover}
         >
           {/* Left: Mobile Trigger + LINKO Wordmark */}
           <div className="ln-header-left">
@@ -144,7 +208,7 @@ export function Header() {
               <Menu size={17} />
             </button>
 
-            <Link href="/" className="ln-brand" onClick={() => setMegaOpen(false)}>
+            <Link href="/" className="ln-brand" onClick={closeImmediate}>
               <span className="ln-brand-mark" aria-hidden="true">
                 L
               </span>
@@ -167,7 +231,12 @@ export function Header() {
               </nav>
             }
           >
-            <DesktopNavLinks megaOpen={megaOpen} setMegaOpen={setMegaOpen} />
+            <DesktopNavLinks
+              megaOpen={megaOpen}
+              onTriggerEnter={openMegaHover}
+              onTriggerToggle={toggleMegaClick}
+              onCloseImmediate={closeImmediate}
+            />
           </Suspense>
 
           {/* Right: Search, Wishlist, Account, Bag */}
@@ -176,17 +245,20 @@ export function Header() {
               type="button"
               className="ln-icon-btn"
               aria-label="Хайлт"
-              onClick={openSearch}
+              onClick={() => {
+                closeImmediate();
+                openSearch();
+              }}
             >
               <Search size={16} />
             </button>
 
-            <Link href="/wishlist" className="ln-icon-btn" aria-label="Хадгалсан">
+            <Link href="/wishlist" className="ln-icon-btn" aria-label="Хадгалсан" onClick={closeImmediate}>
               <Heart size={16} />
               {wishlist.length > 0 && <span className="ln-badge-count">{wishlist.length}</span>}
             </Link>
 
-            <Link href="/orders" className="ln-icon-btn" aria-label="Миний захиалгууд">
+            <Link href="/orders" className="ln-icon-btn" aria-label="Миний захиалгууд" onClick={closeImmediate}>
               <User size={16} />
               {orders.length > 0 && (
                 <span className="ln-badge-count" style={{ background: "#ffffff", color: "var(--graphite)" }}>
@@ -199,7 +271,10 @@ export function Header() {
               type="button"
               className="ln-icon-btn"
               aria-label="Сагс"
-              onClick={openCart}
+              onClick={() => {
+                closeImmediate();
+                openCart();
+              }}
               style={{
                 background: cartCount > 0 ? "var(--electric-blue)" : undefined,
                 borderColor: cartCount > 0 ? "var(--electric-blue)" : undefined,
@@ -210,159 +285,161 @@ export function Header() {
             </button>
           </div>
 
-          {/* Structured Tech Mega Menu */}
+          {/* Structured Tech Mega Menu with Zero-Gap Hover Bridge */}
           {megaOpen && (
             <div
-              className="ln-mega-panel"
-              onMouseEnter={() => setMegaOpen(true)}
-              onMouseLeave={() => setMegaOpen(false)}
+              className="ln-mega-bridge"
+              onMouseEnter={clearCloseTimer}
+              onMouseLeave={scheduleCloseHover}
             >
-              <div>
-                <div
-                  style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    marginBottom: 14,
-                  }}
-                >
-                  <span className="ln-eyebrow">АНГИЛАЛ ({CATALOG.categories.length})</span>
-                  <Link
-                    href="/products"
-                    onClick={() => setMegaOpen(false)}
-                    style={{ fontSize: 12, fontWeight: 700, color: "#93c5fd" }}
-                  >
-                    Бүх {CATALOG.products.length} бүтээгдэхүүн →
-                  </Link>
-                </div>
-
-                <div
-                  style={{
-                    display: "grid",
-                    gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
-                    gap: 8,
-                  }}
-                >
-                  {CATALOG.categories.map((cat) => (
-                    <Link
-                      key={cat.id}
-                      href={`/products?category=${cat.id}`}
-                      onClick={() => setMegaOpen(false)}
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        gap: 10,
-                        padding: "9px 11px",
-                        borderRadius: 12,
-                        background: "rgba(255,255,255,0.05)",
-                        border: "1px solid rgba(191,196,203,0.14)",
-                      }}
-                    >
-                      {cat.image ? (
-                        <img
-                          src={cat.image}
-                          alt={cat.name}
-                          style={{
-                            width: 34,
-                            height: 34,
-                            borderRadius: 8,
-                            objectFit: "contain",
-                            background: "#ffffff",
-                            padding: 3,
-                            flexShrink: 0,
-                          }}
-                        />
-                      ) : (
-                        <span
-                          style={{
-                            width: 34,
-                            height: 34,
-                            borderRadius: 8,
-                            background: "rgba(52,120,246,0.22)",
-                            display: "grid",
-                            placeItems: "center",
-                            fontSize: 11,
-                            fontWeight: 800,
-                            color: "var(--ice-blue)",
-                            flexShrink: 0,
-                          }}
-                        >
-                          {cat.count}
-                        </span>
-                      )}
-                      <div style={{ minWidth: 0 }}>
-                        <div
-                          style={{
-                            fontSize: 13,
-                            fontWeight: 700,
-                            color: "#ffffff",
-                            whiteSpace: "nowrap",
-                            overflow: "hidden",
-                            textOverflow: "ellipsis",
-                          }}
-                        >
-                          {cat.name}
-                        </div>
-                        <div style={{ fontSize: 11, color: "var(--titanium)" }}>{cat.count} бараа</div>
-                      </div>
-                    </Link>
-                  ))}
-                </div>
-              </div>
-
-              <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+              <div className="ln-mega-panel">
                 <div>
-                  <div className="ln-eyebrow" style={{ marginBottom: 12 }}>
-                    АЛБАН ЁСНЫ БРЭНДҮҮД
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      marginBottom: 14,
+                    }}
+                  >
+                    <span className="ln-eyebrow">АНГИЛАЛ ({CATALOG.categories.length})</span>
+                    <Link
+                      href="/products"
+                      onClick={closeImmediate}
+                      style={{ fontSize: 12, fontWeight: 700, color: "#93c5fd" }}
+                    >
+                      Бүх {CATALOG.products.length} бүтээгдэхүүн →
+                    </Link>
                   </div>
-                  <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 8 }}>
-                    {CATALOG.brands.map((b) => (
+
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+                      gap: 8,
+                    }}
+                  >
+                    {CATALOG.categories.map((cat) => (
                       <Link
-                        key={b.id}
-                        href={`/products?brand=${encodeURIComponent(b.name)}`}
-                        onClick={() => setMegaOpen(false)}
+                        key={cat.id}
+                        href={`/products?category=${cat.id}`}
+                        onClick={closeImmediate}
                         style={{
                           display: "flex",
                           alignItems: "center",
-                          justifyContent: "space-between",
-                          padding: "10px 12px",
+                          gap: 10,
+                          padding: "9px 11px",
                           borderRadius: 12,
-                          background: "rgba(255,255,255,0.06)",
-                          border: "1px solid rgba(191,196,203,0.16)",
-                          fontSize: 13,
-                          fontWeight: 700,
-                          color: "#ffffff",
+                          background: "rgba(255,255,255,0.05)",
+                          border: "1px solid rgba(191,196,203,0.14)",
                         }}
                       >
-                        <span>{b.name}</span>
-                        <span style={{ fontSize: 11, color: "#93c5fd" }}>{b.count}</span>
+                        {cat.image ? (
+                          <img
+                            src={cat.image}
+                            alt={cat.name}
+                            style={{
+                              width: 34,
+                              height: 34,
+                              borderRadius: 8,
+                              objectFit: "contain",
+                              background: "#ffffff",
+                              padding: 3,
+                              flexShrink: 0,
+                            }}
+                          />
+                        ) : (
+                          <span
+                            style={{
+                              width: 34,
+                              height: 34,
+                              borderRadius: 8,
+                              background: "rgba(52,120,246,0.22)",
+                              display: "grid",
+                              placeItems: "center",
+                              fontSize: 11,
+                              fontWeight: 800,
+                              color: "var(--ice-blue)",
+                              flexShrink: 0,
+                            }}
+                          >
+                            {cat.count}
+                          </span>
+                        )}
+                        <div style={{ minWidth: 0 }}>
+                          <div
+                            style={{
+                              fontSize: 13,
+                              fontWeight: 700,
+                              color: "#ffffff",
+                              whiteSpace: "nowrap",
+                              overflow: "hidden",
+                              textOverflow: "ellipsis",
+                            }}
+                          >
+                            {cat.name}
+                          </div>
+                          <div style={{ fontSize: 11, color: "var(--titanium)" }}>{cat.count} бараа</div>
+                        </div>
                       </Link>
                     ))}
                   </div>
                 </div>
 
-                <div
-                  style={{
-                    marginTop: "auto",
-                    padding: 16,
-                    borderRadius: 16,
-                    background: "linear-gradient(135deg, rgba(52,120,246,0.22) 0%, rgba(17,19,22,0.7) 100%)",
-                    border: "1px solid rgba(52,120,246,0.35)",
-                  }}
-                >
-                  <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.14em", color: "var(--ice-blue)" }}>
-                    DEVICE FINDER
+                <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+                  <div>
+                    <div className="ln-eyebrow" style={{ marginBottom: 12 }}>
+                      АЛБАН ЁСНЫ БРЭНДҮҮД
+                    </div>
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 8 }}>
+                      {CATALOG.brands.map((b) => (
+                        <Link
+                          key={b.id}
+                          href={`/products?brand=${encodeURIComponent(b.name)}`}
+                          onClick={closeImmediate}
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                            padding: "10px 12px",
+                            borderRadius: 12,
+                            background: "rgba(255,255,255,0.06)",
+                            border: "1px solid rgba(191,196,203,0.16)",
+                            fontSize: 13,
+                            fontWeight: 700,
+                            color: "#ffffff",
+                          }}
+                        >
+                          <span>{b.name}</span>
+                          <span style={{ fontSize: 11, color: "#93c5fd" }}>{b.count}</span>
+                        </Link>
+                      ))}
+                    </div>
                   </div>
-                  <div style={{ fontSize: 14, fontWeight: 700, margin: "4px 0 10px" }}>
-                    Төхөөрөмжийн загвараар тохирох хэрэгслээ олох
-                  </div>
-                  <Link
-                    href="/#device-finder"
-                    onClick={() => setMegaOpen(false)}
-                    className="ln-btn ln-btn-blue ln-btn-sm"
+
+                  <div
+                    style={{
+                      marginTop: "auto",
+                      padding: 16,
+                      borderRadius: 16,
+                      background: "linear-gradient(135deg, rgba(52,120,246,0.22) 0%, rgba(17,19,22,0.7) 100%)",
+                      border: "1px solid rgba(52,120,246,0.35)",
+                    }}
                   >
-                    Төхөөрөмж сонгох →
-                  </Link>
+                    <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.14em", color: "var(--ice-blue)" }}>
+                      DEVICE FINDER
+                    </div>
+                    <div style={{ fontSize: 14, fontWeight: 700, margin: "4px 0 10px" }}>
+                      Төхөөрөмжийн загвараар тохирох хэрэгслээ олох
+                    </div>
+                    <Link
+                      href="/#device-finder"
+                      onClick={closeImmediate}
+                      className="ln-btn ln-btn-blue ln-btn-sm"
+                    >
+                      Төхөөрөмж сонгох →
+                    </Link>
+                  </div>
                 </div>
               </div>
             </div>

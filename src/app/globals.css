@@ -404,13 +404,19 @@ img {
   display: none;
 }
 
-/* Precision Mega Menu */
-.ln-mega-panel {
+/* Precision Mega Menu (Zero-Gap Hover Bridge) */
+.ln-mega-bridge {
   position: absolute;
-  top: calc(100% + 12px);
+  top: 100%;
   left: 50%;
   transform: translateX(-50%);
   width: min(980px, calc(100vw - 32px));
+  padding-top: 12px;
+  z-index: 80;
+}
+
+.ln-mega-panel {
+  width: 100%;
   background: rgba(20, 23, 28, 0.97);
   backdrop-filter: blur(26px);
   border: 1px solid rgba(191, 196, 203, 0.24);
@@ -420,7 +426,6 @@ img {
   display: grid;
   grid-template-columns: 1.35fr 0.85fr;
   gap: 26px;
-  z-index: 80;
   color: #ffffff;
 }
 
